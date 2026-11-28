@@ -50,7 +50,7 @@ import html
 from telegram.ext import ExtBot
 from telegram.error import BadRequest
 
-from utils.premium_emoji import emojify_html
+from utils.premium_emoji import BAD_EMOJI, emoji_in, emojify_html
 from utils.small_caps import sc
 
 logger = logging.getLogger("emoji_bot")
@@ -120,22 +120,50 @@ class PremiumEmojiBot(ExtBot):
 
     @staticmethod
     async def _call_emojified(bound_super_method, kwargs: dict, args: tuple, key: str, original: str):
-        """Await bound_super_method(*args, **kwargs), where kwargs[key] has
-        already been upgraded to include <tg-emoji> tags. On an entity-
-        related BadRequest, retry once with kwargs[key] reset to the
-        original plain-emoji text instead of letting the send fail."""
+        """Await bound_super_method(*args, **kwargs), where kwargs[key] has already been
+        upgraded to include <tg-emoji> tags.
+
+        If Telegram rejects the upgraded text (entity error), do NOT throw away every premium
+        emoji of the message at once: leave out one emoji after the other (a bad ID or a symbol
+        Telegram does not accept as custom emoji) until the message goes through, so the good
+        emoji keep their premium look. Only when nothing works does it send the plain text."""
         try:
             return await bound_super_method(*args, **kwargs)
         except BadRequest as e:
-            if kwargs.get(key) != original and _is_entity_error(e):
-                logger.warning(
-                    "Emoji-upgraded %s rejected by Telegram (%s) — "
-                    "retrying with plain emoji instead of failing the send.",
-                    key, e,
-                )
-                kwargs[key] = original
-                return await bound_super_method(*args, **kwargs)
-            raise
+            if kwargs.get(key) == original or not _is_entity_error(e):
+                raise
+            logger.warning("Emoji-upgraded %s rejected by Telegram (%s) - leaving out the bad emoji.", key, e)
+
+        chars = emoji_in(original)
+
+        async def _try(excluded: set[str]):
+            kwargs[key] = emojify_html(original, exclude=frozenset(excluded))
+            return await bound_super_method(*args, **kwargs)
+
+        # 1) leave out ONE emoji at a time: finds the single bad emoji, the rest stay premium
+        for char in chars:
+            try:
+                result = await _try({char})
+            except BadRequest as e2:
+                if not _is_entity_error(e2):
+                    raise
+                continue
+            BAD_EMOJI.add(char)  # do not try this emoji again
+            logger.warning("Emoji %r is rejected by Telegram, it stays plain from now on.", char)
+            return result
+
+        # 2) more than one bad emoji: leave them out one after the other
+        excluded: set[str] = set()
+        for char in chars:
+            excluded.add(char)
+            try:
+                return await _try(excluded)
+            except BadRequest as e3:
+                if not _is_entity_error(e3):
+                    raise
+
+        kwargs[key] = original
+        return await bound_super_method(*args, **kwargs)
 
     async def send_message(self, *args, **kwargs):
         if "text" in kwargs:
