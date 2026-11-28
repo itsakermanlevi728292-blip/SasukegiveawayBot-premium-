@@ -1174,8 +1174,10 @@ for _k, _pool in list(PREMIUM_EMOJI_POOLS.items()):
 for _alias, _target in BUTTON_EMOJI_ALIASES.items():
     _target_key = _target if _target in _POOL_LOOKUP else _target.replace(_VS16, "")
     if _target_key in _POOL_LOOKUP:
+        # Buttons only. (This used to also write _LOOKUP_IDS[_alias], which replaced the
+        # correct text emoji with a different one, e.g. a 🎁 in a message showed as 🎈,
+        # ❌ as ⛔, 🏆 as ⭐, 📊 as 💯, ⚙️ as 🔧.)
         _POOL_LOOKUP[_alias] = _POOL_LOOKUP[_target_key]
-        _LOOKUP_IDS[_alias] = _POOL_LOOKUP[_target_key][0]
     if _VS16 in _alias:
         _POOL_LOOKUP.setdefault(_alias.replace(_VS16, ""), _POOL_LOOKUP.get(_alias, []))
         if _alias in _LOOKUP_IDS:
@@ -1194,6 +1196,13 @@ for _alias, _target in BUTTON_ONLY_ALIASES.items():
     _tk = _target if _target in _POOL_LOOKUP else _target.replace(_VS16, "")
     if _tk in _POOL_LOOKUP:
         _POOL_LOOKUP[_alias] = _POOL_LOOKUP[_tk]
+
+# Text written as "⚙️" (with the invisible variation selector) must find the same ID as "⚙".
+for _k, _v in list(_LOOKUP_IDS.items()):
+    if _VS16 in _k:
+        _LOOKUP_IDS.setdefault(_k.replace(_VS16, ""), _v)
+    else:
+        _LOOKUP_IDS.setdefault(_k + _VS16, _v)
 
 _icons_supported = True
 
@@ -1250,42 +1259,77 @@ def tg_emoji(char: str) -> str:
 # sitting in a piece of HTML text into the same <tg-emoji> tag
 # tg_emoji() would have produced, and skips text that's already been
 # tagged (e.g. a heading() icon) so nothing gets double-wrapped.
-_TG_EMOJI_TAG_RE = re.compile(r"<tg-emoji[^>]*>.*?</tg-emoji>", re.DOTALL)
+_TAG_SPLIT_RE = re.compile(r"(<[^>]*>)")
 # Longest-first so a variation-selector form (e.g. "⚡️", 2 code points)
 # is tried before its shorter base form (e.g. "⚡") — see _LOOKUP_IDS.
 _EMOJI_KEYS = sorted(_LOOKUP_IDS.keys(), key=len, reverse=True)
-_EMOJI_SCAN_RE = re.compile("|".join(re.escape(k) for k in _EMOJI_KEYS)) if _EMOJI_KEYS else None
+# An emoji that is part of a ZWJ sequence (e.g. 👩‍💻) is left alone, otherwise the sequence breaks.
+_EMOJI_SCAN_RE = (
+    re.compile("(?<!\u200d)(?:" + "|".join(re.escape(k) for k in _EMOJI_KEYS) + ")(?!\u200d)")
+    if _EMOJI_KEYS
+    else None
+)
 
 
-def emojify_html(text: str | None) -> str | None:
-    """Upgrade every configured plain emoji in `text` to a <tg-emoji>
-    tag. Only call this on text that will be sent with parse_mode=
-    "HTML" — see utils/emoji_bot.py, which is the only caller and
-    already guards on that. Calling it on plain text would make the
-    literal "<tg-emoji ...>" show up to the user instead of rendering.
+# Emoji that Telegram refused once (bad/expired ID or not accepted as <tg-emoji> content).
+# emoji_bot.py fills this, so the same emoji is not tried again and the rest of the message
+# keeps its premium emoji.
+BAD_EMOJI: set[str] = set()
 
-    Safe to run on text that already contains <tg-emoji> spans (from a
-    heading() call, for instance): those spans are protected first so
-    the emoji inside them is never re-wrapped into invalid nested tags.
+
+def _walk(text: str, exclude, wrap: bool):
+    """Goes through the visible text only (not tags, <code>/<pre>, existing <tg-emoji>).
+    wrap=True -> returns the text with <tg-emoji> tags; wrap=False -> returns the emoji found."""
+    found: list[str] = []
+    out: list[str] = []
+
+    def _sub(m: "re.Match[str]") -> str:
+        char = m.group(0)
+        if char in exclude or char in BAD_EMOJI:
+            return char
+        if not wrap:
+            if char not in found:
+                found.append(char)
+            return char
+        return f'<tg-emoji emoji-id="{_LOOKUP_IDS[char]}">{char}</tg-emoji>'
+
+    skip = 0          # depth of <code>/<pre>
+    in_tg_emoji = False
+    for part in _TAG_SPLIT_RE.split(text):
+        if part.startswith("<") and part.endswith(">"):
+            low = part.lower()
+            if low.startswith("<tg-emoji"):
+                in_tg_emoji = True
+            elif low.startswith("</tg-emoji"):
+                in_tg_emoji = False
+            elif low.startswith(("<code", "<pre")):
+                skip += 1
+            elif low.startswith(("</code", "</pre")):
+                skip = max(0, skip - 1)
+            out.append(part)
+        elif skip or in_tg_emoji:
+            out.append(part)
+        else:
+            out.append(_EMOJI_SCAN_RE.sub(_sub, part))
+    return "".join(out) if wrap else found
+
+
+def emojify_html(text: str | None, exclude=frozenset()) -> str | None:
+    """Upgrade every configured plain emoji in `text` to a <tg-emoji> tag.
+
+    Only call this on text that will be sent with parse_mode="HTML". Only the visible
+    text is changed: HTML tags and their attributes (<a href="...">), anything inside
+    <code> / <pre> (Telegram does not allow custom emoji there) and emoji that already
+    sit in a <tg-emoji> span are left untouched. Emoji in `exclude` (and in BAD_EMOJI)
+    stay plain.
     """
     if not text or not _EMOJI_SCAN_RE:
         return text
+    return _walk(text, exclude, wrap=True)
 
-    protected: list[str] = []
 
-    def _stash(m: "re.Match[str]") -> str:
-        protected.append(m.group(0))
-        return f"\x00{len(protected) - 1}\x00"
-
-    stashed = _TG_EMOJI_TAG_RE.sub(_stash, text)
-
-    def _wrap(m: "re.Match[str]") -> str:
-        char = m.group(0)
-        return f'<tg-emoji emoji-id="{_LOOKUP_IDS[char]}">{char}</tg-emoji>'
-
-    replaced = _EMOJI_SCAN_RE.sub(_wrap, stashed)
-
-    for i, span in enumerate(protected):
-        replaced = replaced.replace(f"\x00{i}\x00", span)
-
-    return replaced
+def emoji_in(text: str | None) -> list[str]:
+    """The distinct configured emoji that emojify_html() would upgrade in `text`."""
+    if not text or not _EMOJI_SCAN_RE:
+        return []
+    return _walk(text, frozenset(), wrap=False)
