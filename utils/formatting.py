@@ -102,6 +102,8 @@ def heading(icon: str, text: str, sub: str | None = None) -> str:
 
 
 BOT_DISPLAY_NAME = "Premium Vote"  # shown in the "Welcome to ..." line
+OWNER_LINK = "https://t.me/sasuke_qt"            # where the "Powered by" name links to
+POWERED_BY_EMOJI_ID = "6172204600938993022"      # premium emoji before "Powered by"
 
 
 def _pe(emoji_id: str, fallback: str) -> str:
@@ -109,9 +111,12 @@ def _pe(emoji_id: str, fallback: str) -> str:
     return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
 
 
-def home_menu_text(username: str) -> str:
+def home_menu_text(username: str, user_id: int | None = None) -> str:
     # Welcome copy supplied by the bot owner: premium emojis, inside a quote block.
+    # Pass user_id to make the user's name a tappable link to their profile.
     name = esc(username)
+    if user_id:
+        name = f'<a href="tg://user?id={user_id}">{name}</a>'
     return (
         "<blockquote>"
         f"{_pe('6190304318973811006', '🌟')} ʜєʏ {name} {_pe('6206438088743329016', '🌑')}\n\n"
@@ -124,7 +129,9 @@ def home_menu_text(username: str) -> str:
         "sɪᴍᴘʟᴇ ᴄᴏɴᴛʀᴏʟs\n\n"
         f"{_pe('6327718645103333339', '🌙')} ᴇᴠᴇʀʏ ᴠᴏᴛᴇ ᴍᴀᴛᴛᴇʀs ᴇᴠᴇʀʏ ᴠᴏɪᴄᴇ ᴄᴏᴜɴᴛs.\n\n"
         f"{_pe('6206392085348622188', '🌼')} sᴍᴀʀᴛᴇʀ ᴘᴏʟʟs ʙᴇᴛᴛᴇʀ ᴇɴɢᴀɢᴇᴍᴇɴᴛ\n\n"
-        f"{_pe('6334471179801200139', '🧐')} ᴛᴧᴘ ʜєʟᴘ ғσʀ ᴄσϻϻᴧηᴅꜱ"
+        f"{_pe('6334471179801200139', '🧐')} ᴛᴧᴘ ʜєʟᴘ ғσʀ ᴄσϻϻᴧηᴅꜱ\n\n"
+        f"{_pe(POWERED_BY_EMOJI_ID, '🦋')} ᴘσᴡєʀєᴅ ʙʏ : "
+        f'<a href="{OWNER_LINK}">ටිαѕυкє ࿐</a>'
         "</blockquote>"
     )
 
