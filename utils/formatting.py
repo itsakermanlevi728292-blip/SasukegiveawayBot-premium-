@@ -101,21 +101,31 @@ def heading(icon: str, text: str, sub: str | None = None) -> str:
     return "\n".join(lines)
 
 
+BOT_DISPLAY_NAME = "Premium Vote"  # shown in the "Welcome to ..." line
+
+
+def _pe(emoji_id: str, fallback: str) -> str:
+    """Premium (custom) emoji. Where premium emojis are unavailable, Telegram shows the fallback."""
+    return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
+
+
 def home_menu_text(username: str) -> str:
-    # Premium Vote welcome copy supplied by the bot owner.
+    # Welcome copy supplied by the bot owner: premium emojis, inside a quote block.
+    name = esc(username)
     return (
-        "✨ <b>𝐖ᴇʟᴄᴏᴍᴇ 𝐓ᴏ 𝐏ʀᴇᴍɪᴜᴍ 𝐕ᴏᴛᴇ</b> ✨\n\n"
-        "╭━━━ 🗳️ <b>𝐘ᴏᴜʀ 𝐒ᴍᴀʀᴛ 𝐕ᴏᴛɪɴɢ 𝐏ʟᴀᴛғᴏʀᴍ</b> ━━━╮\n\n"
-        "📊 𝐂ʀᴇᴀᴛᴇ 𝐏ᴏʟʟs • 𝐋ᴀᴜɴᴄʜ 𝐂ᴀᴍᴘᴀɪɢɴs\n"
-        "⚡ 𝐅ᴀsᴛ 𝐕ᴏᴛɪɴɢ • 𝐒ᴍᴏᴏᴛʜ 𝐏ᴇʀғᴏʀᴍᴀɴᴄᴇ\n"
-        "🔐 𝐒ᴍᴀʀᴛ 𝐂ᴏɴᴛʀᴏʟs • 𝐓ʀᴀɴsᴘᴀʀᴇɴᴛ 𝐑ᴇsᴜʟᴛs\n"
-        "🏆 𝐋ɪᴠᴇ 𝐒ᴛᴀᴛs • 𝐑ᴀɴᴋɪɴɢs • 𝐈ɴsɪɢʜᴛs\n"
-        "⚙️ 𝐏ᴏᴡᴇʀғᴜʟ 𝐓ᴏᴏʟs • 𝐒ɪᴍᴘʟᴇ 𝐂ᴏɴᴛʀᴏʟs\n\n"
-        "╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
-        "💫 𝐄ᴠᴇʀʏ 𝐕ᴏᴛᴇ 𝐌ᴀᴛᴛᴇʀs. 𝐄ᴠᴇʀʏ 𝐕ᴏɪᴄᴇ 𝐂ᴏᴜɴᴛs.\n\n"
-        "🚀 𝐒ᴍᴀʀᴛᴇʀ 𝐏ᴏʟʟs. 𝐁ᴇᴛᴛᴇʀ 𝐄ɴɢᴀɢᴇᴍᴇɴᴛ.\n\n"
-        "👇 𝐂ʜᴏᴏsᴇ 𝐘ᴏᴜʀ 𝐎ᴘᴛɪᴏɴ 𝐀ɴᴅ 𝐆ᴇᴛ 𝐒ᴛᴀʀᴛᴇᴅ!\n\n"
-        '⏤͟͟͞͞𝗗ᴇᴠᴇʟᴏᴘᴇᴅ ʙʏ  <a href="https://t.me/FLEXSAMAY">ѕαмαу</a>'
+        "<blockquote>"
+        f"{_pe('6190304318973811006', '🌟')} ʜєʏ {name} {_pe('6206438088743329016', '🌑')}\n\n"
+        f"ᴡєʟᴄσϻє ᴛσ {esc(BOT_DISPLAY_NAME)}\n\n"
+        f"{_pe('6192478732066757017', '🌟')} ᴄʀᴇᴀᴛᴇ ᴘᴏʟʟs • ʟᴀᴜɴᴄʜ ᴄᴀᴍᴘᴀɪɢɴs\n\n"
+        f"{_pe('6190525054523021801', '🤩')} ғᴀsᴛ ᴠᴏᴛɪɴɢ\n"
+        f"{_pe('5274002879215067737', '☁️')} sᴍᴏᴏᴛʜ ᴘᴇʀғᴏʀᴍᴀɴᴄᴇ\n"
+        "ʀᴀɴᴋɪɴɢs • ɪɴsɪɢʜᴛs\n"
+        "ᴘᴏᴡᴇʀғᴜʟ ᴛᴏᴏʟs\n"
+        "sɪᴍᴘʟᴇ ᴄᴏɴᴛʀᴏʟs\n\n"
+        f"{_pe('6327718645103333339', '🌙')} ᴇᴠᴇʀʏ ᴠᴏᴛᴇ ᴍᴀᴛᴛᴇʀs ᴇᴠᴇʀʏ ᴠᴏɪᴄᴇ ᴄᴏᴜɴᴛs.\n\n"
+        f"{_pe('6206392085348622188', '🌼')} sᴍᴀʀᴛᴇʀ ᴘᴏʟʟs ʙᴇᴛᴛᴇʀ ᴇɴɢᴀɢᴇᴍᴇɴᴛ\n\n"
+        f"{_pe('6334471179801200139', '🧐')} ᴛᴧᴘ ʜєʟᴘ ғσʀ ᴄσϻϻᴧηᴅꜱ"
+        "</blockquote>"
     )
 
 
