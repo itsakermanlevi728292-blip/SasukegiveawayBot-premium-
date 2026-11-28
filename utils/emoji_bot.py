@@ -127,6 +127,10 @@ class PremiumEmojiBot(ExtBot):
         emoji of the message at once: leave out one emoji after the other (a bad ID or a symbol
         Telegram does not accept as custom emoji) until the message goes through, so the good
         emoji keep their premium look. Only when nothing works does it send the plain text."""
+        # DIAGNOSTIC: shows in the logs how many premium emoji tags go out with each message.
+        # tags=0 -> the text had no emoji from the list / emojify did not run.
+        # tags>0 but plain emoji on screen -> Telegram is not showing custom emoji for this bot.
+        logger.info("emoji_bot: %s goes out with tags=%d", key, str(kwargs.get(key, "")).count("<tg-emoji"))
         try:
             return await bound_super_method(*args, **kwargs)
         except BadRequest as e:
